@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spellica: The Spelling Challenge</title>
+    <!-- Use Tailwind CSS for a modern, responsive design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Acme&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Apply the new Acme font specifically to the titles */
+        #splash-screen h2,
+        #game-container h1 {
+            font-family: 'Acme', sans-serif;
+        }
+
+        .message-box,
+        .splash-screen {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .fade-out {
+            animation: fadeOut 0.5s forwards;
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                display: none;
+            }
+        }
+
+        .animate-pulse-slow {
+            animation: pulse-slow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse-slow {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        .word-input.correct {
+            border-color: #38a169;
+            box-shadow: 0 0 0 4px rgba(56, 161, 105, 0.5);
+            animation: inputCorrect 0.5s forwards;
+        }
+
+        .word-input.incorrect {
+            border-color: #e53e3e;
+            box-shadow: 0 0 0 4px rgba(229, 62, 62, 0.5);
+            animation: inputIncorrect 0.5s forwards;
+        }
+
+        @keyframes inputCorrect {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.01);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        @keyframes inputIncorrect {
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            25% {
+                transform: translateX(-5px);
+            }
+
+            50% {
+                transform: translateX(5px);
+            }
+
+            75% {
+                transform: translateX(-5px);
+            }
+        }
+    </style>
+    <!-- Tone.js for generating sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Inline SVG for icons to avoid external dependencies -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+        <symbol id="icon-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        </symbol>
+        <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+        </symbol>
+        <symbol id="icon-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 4 15 12 5 20 5 4"></polygon>
+            <line x1="19" y1="5" x2="19" y2="19"></line>
+        </symbol>
+        <symbol id="icon-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+        </symbol>
+    </svg>
+</head>
+
+<body
+    class="bg-gradient-to-br from-gray-900 to-slate-800 flex items-center justify-center min-h-screen p-4 text-gray-200">
+
+    <!-- Splash Screen -->
+    <div id="splash-screen"
+        class="splash-screen bg-gray-800 rounded-3xl shadow-2xl p-8 sm:p-12 w-full max-w-4xl transform transition-all duration-300 text-center flex flex-col items-center justify-center h-full">
+        <h1 class="text-6xl sm:text-8xl font-bold text-indigo-400 mb-6 animate-pulse-slow">🎤🐝</h1>
+        <h2 class="text-4xl sm:text-5xl font-bold text-indigo-400 mb-2">Spellica</h2>
+        <p class="text-lg text-gray-400 mb-8 max-w-md">Hear. Spell. Win.</p>
+        <button id="start-game-btn"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-8 rounded-xl shadow-lg transition duration-200">Start
+            Game</button>
+    </div>
+
+    <!-- Main Game Container (hidden initially) -->
+    <div id="game-container"
+        class="bg-gray-800 rounded-3xl shadow-2xl p-8 sm:p-12 w-full max-w-4xl transform transition-all duration-300 relative hidden">
+        <!-- Header -->
+        <div class="text-center mb-10">
+            <h1 class="text-4xl sm:text-5xl font-bold text-indigo-400 mb-2">Spellica</h1>
+            <p class="text-lg text-gray-400">Listen, spell, and win!</p>
+        </div>
+
+        <!-- Game Screen - Grid with 5 columns on medium screens -->
+        <div id="game-screen" class="grid grid-cols-1 md:grid-cols-5 gap-8">
+            <!-- Left Scoreboard - Takes 2 of 5 columns on medium screens -->
+            <div class="bg-gray-700 rounded-2xl p-6 shadow-inner md:col-span-2">
+                <h2 class="text-2xl font-bold text-indigo-400 mb-4 text-center">Scoreboard</h2>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center bg-gray-600 p-3 rounded-xl shadow-md">
+                        <span class="font-medium text-gray-300">Current Score:</span>
+                        <span id="score-label" class="font-bold text-2xl text-green-400">0</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-gray-600 p-3 rounded-xl shadow-md">
+                        <span class="font-medium text-gray-300">High Score:</span>
+                        <span id="high-score-label" class="font-bold text-2xl text-orange-400">0</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-gray-600 p-3 rounded-xl shadow-md">
+                        <span class="font-medium text-gray-300 flex items-center">
+                            <svg class="h-6 w-6 mr-2 text-red-400">
+                                <use href="#icon-timer"></use>
+                            </svg>
+                            Time Left:
+                        </span>
+                        <span id="timer-label" class="font-bold text-2xl text-red-400">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Game Panel - Takes 3 of 5 columns on medium screens -->
+            <div class="md:col-span-3 flex flex-col items-center justify-center space-y-6">
+                <div id="level-selection" class="w-full flex flex-col items-center space-y-4 hidden">
+                    <h2 class="text-3xl font-bold text-indigo-400">Choose Difficulty</h2>
+                    <div id="level-buttons" class="flex flex-col gap-4 w-full max-w-lg">
+                        <button id="easy-btn"
+                            class="level-button bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-xl shadow-lg transition duration-200 transform hover:scale-105">Easy</button>
+                        <button id="medium-btn"
+                            class="level-button bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-6 rounded-xl shadow-lg transition duration-200 transform hover:scale-105">Medium</button>
+                        <button id="hard-btn"
+                            class="level-button bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-xl shadow-lg transition duration-200 transform hover:scale-105">Hard</button>
+                    </div>
+                    <div class="mt-4 flex items-center justify-center">
+                        <input type="checkbox" id="speak-definition-toggle" checked
+                            class="form-checkbox h-5 w-5 text-indigo-600 rounded">
+                        <label for="speak-definition-toggle" class="ml-2 text-gray-400">Speak definition on correct
+                            answer</label>
+                    </div>
+                </div>
+
+                <div id="gameplay-area" class="w-full hidden flex-col items-center space-y-6">
+                    <div id="progress-bar-container" class="w-full max-w-md bg-gray-700 rounded-full h-4 mb-4">
+                        <div id="progress-bar" class="bg-indigo-400 h-4 rounded-full transition-all duration-300"
+                            style="width: 0%;"></div>
+                    </div>
+                    <p id="game-message"
+                        class="text-xl font-semibold text-center h-12 flex items-center justify-center">Press "Play
+                        Word" to begin!</p>
+                    <div class="flex flex-col sm:flex-row gap-4 w-full max-w-md">
+                        <button id="play-word-btn"
+                            class="w-full sm:w-1/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                            <svg class="h-6 w-6 mr-2">
+                                <use href="#icon-speaker"></use>
+                            </svg>
+                            Play Word
+                        </button>
+                        <button id="repeat-word-btn"
+                            class="w-full sm:w-1/3 bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                            <svg class="h-6 w-6 mr-2">
+                                <use href="#icon-speaker"></use>
+                            </svg>
+                            Repeat
+                        </button>
+                        <button id="skip-word-btn"
+                            class="w-full sm:w-1/3 bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                            <svg class="h-6 w-6 mr-2">
+                                <use href="#icon-skip"></use>
+                            </svg>
+                            Skip
+                        </button>
+                    </div>
+                    <input type="text" id="word-input"
+                        class="word-input w-full max-w-md p-4 text-center text-xl rounded-xl border-2 border-indigo-300 bg-gray-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 transition duration-200"
+                        placeholder="Type the word here..." disabled>
+                    <button id="check-btn"
+                        class="w-full max-w-md bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl shadow-lg transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                        <svg class="h-6 w-6 mr-2">
+                            <use href="#icon-check"></use>
+                        </svg>
+                        Check Spelling
+                    </button>
+                    <button id="new-game-btn"
+                        class="w-full max-w-md bg-gray-600 hover:bg-gray-700 text-gray-200 font-bold py-3 rounded-xl shadow-lg transition duration-200">New
+                        Game</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal/Message Box for feedback and game over -->
+    <div id="message-modal"
+        class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden z-50">
+        <div
+            class="bg-gray-800 rounded-3xl shadow-2xl p-8 w-full max-w-md text-center message-box transform transition-all duration-300 scale-95 max-h-[90vh] overflow-y-auto">
+            <h3 id="modal-title" class="text-3xl font-bold text-indigo-400 mb-4"></h3>
+            <p id="modal-message" class="text-lg mb-6"></p>
+
+            <!-- Word History section, hidden by default -->
+            <div id="word-history" class="mt-8 space-y-4 text-left hidden">
+                <h4 class="text-xl font-bold text-gray-200 mb-2">Word History</h4>
+                <ul id="word-history-list" class="space-y-2">
+                    <!-- History items will be inserted here by JavaScript -->
+                </ul>
+            </div>
+
+            <button id="modal-close-btn"
+                class="mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200">Close</button>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal for New Game -->
+    <div id="new-game-modal"
+        class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 hidden z-50">
+        <div
+            class="bg-gray-800 rounded-3xl shadow-2xl p-8 w-full max-w-md text-center message-box transform transition-all duration-300 scale-95">
+            <h3 class="text-3xl font-bold text-indigo-400 mb-4">New Game?</h3>
+            <p class="text-lg mb-6">Are you sure you want to exit the ongoing game?</p>
+            <div class="flex justify-center space-x-4">
+                <button id="yes-btn"
+                    class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200">Yes</button>
+                <button id="no-btn"
+                    class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200">No</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- GAME DATA AND SETTINGS ---
+            const WORD_DATA = {
+                easy: {
+                    words: {
+                        "apple": "A common, round fruit produced by the deciduous Malus domestica tree.",
+                        "plane": "A flat surface or a vehicle for flying.",
+                        "panel": "A flat, rectangular piece of wood, metal, etc.",
+                        "lemon": "A yellow, oval citrus fruit.",
+                        "table": "A piece of furniture with a flat top and one or more legs.",
+                        "music": "Vocal or instrumental sounds combined in such a way as to produce beauty of form, harmony, and expression of emotion.",
+                        "ocean": "A very large expanse of sea, in particular, one of the five divisions of the globe.",
+                        "happy": "Feeling or showing pleasure or contentment.",
+                        "jungle": "An area of land overgrown with dense forest and tangled vegetation.",
+                        "mouse": "A small rodent that typically has a pointed snout, a long, thin tail, and a high breeding rate.",
+                        "robot": "A machine capable of carrying out a complex series of actions automatically.",
+                        "sunny": "Bright with sunlight.",
+                        "winter": "The coldest season of the year, in the northern hemisphere from December to February.",
+                        "house": "A building for human habitation.",
+                        "water": "A colorless, transparent, odorless liquid that forms the seas, lakes, rivers, and rain.",
+                        "pizza": "A dish of Italian origin consisting of a flattened base of bread dough topped with tomatoes, cheese, and various other ingredients."
+                    },
+                    timeLimit: 15
+                },
+                medium: {
+                    words: {
+                        "challenge": "A call to take part in a contest or a difficult task.",
+                        "beautiful": "Pleasing the senses or mind aesthetically.",
+                        "computer": "An electronic device for storing and processing data.",
+                        "internet": "A global computer network providing a variety of information and communication facilities.",
+                        "framework": "A basic structure underlying a system or concept.",
+                        "algorithm": "A process or set of rules to be followed in calculations or other problem-solving operations.",
+                        "knowledge": "Facts, information and skills acquired through experience or education.",
+                        "generosity": "The quality of being kind and generous.",
+                        "adventure": "An unusual and exciting or daring experience.",
+                        "symphony": "An elaborate musical composition for full orchestra, typically in four movements.",
+                        "technology": "The application of scientific knowledge for practical purposes.",
+                        "photography": "The art or practice of taking and processing photographs.",
+                        "discipline": "The practice of training people to obey rules or a code of behavior.",
+                        "literature": "Written works, especially those considered of superior or lasting artistic merit.",
+                        "sculpture": "The art of making two- or three-dimensional representative or abstract forms.",
+                        "metaphor": "A figure of speech in which a word or phrase is applied to an object or action to which it is not literally applicable."
+                    },
+                    timeLimit: 15
+                },
+                hard: {
+                    words: {
+                        "xylophone": "A musical instrument played by striking a row of wooden bars of different lengths with mallets.",
+                        "serendipity": "The occurrence and development of events by chance in a happy or beneficial way.",
+                        "ubiquitous": "Present, appearing, or found everywhere.",
+                        "labyrinth": "A complicated irregular network of passages or paths.",
+                        "kaleidoscope": "A toy consisting of a tube containing mirrors and pieces of colored glass, whose reflections produce changing patterns.",
+                        "authentication": "The process of verifying the identity of a user, process, or device.",
+                        "cybersecurity": "The practice of protecting systems, networks, and programs from digital attacks.",
+                        "meticulous": "Showing great attention to detail; very careful and precise.",
+                        "connoisseur": "An expert judge in matters of taste.",
+                        "idiosyncrasy": "A mode of behavior or way of thought peculiar to an individual.",
+                        "pneumonia": "Lung inflammation caused by bacterial or viral infection, in which the air sacs fill with pus and may become solid.",
+                        "pharaoh": "A ruler in ancient Egypt.",
+                        "rhythm": "A strong, regular, repeated pattern of movement or sound.",
+                        "onomatopoeia": "The formation of a word from a sound associated with what is named.",
+                        "unnecessary": "Not needed.",
+                        "miscellaneous": "Composed of a variety of things."
+                    },
+                    timeLimit: 15
+                }
+            };
+
+            // --- DOM ELEMENTS ---
+            const splashScreenEl = document.getElementById('splash-screen');
+            const gameContainerEl = document.getElementById('game-container');
+            const startGameBtn = document.getElementById('start-game-btn');
+            const levelSelectionEl = document.getElementById('level-selection');
+            const levelButtonsEl = document.getElementById('level-buttons');
+            const gameplayAreaEl = document.getElementById('gameplay-area');
+            const progressBarContainer = document.getElementById('progress-bar-container');
+            const progressBarEl = document.getElementById('progress-bar');
+            const scoreLabel = document.getElementById('score-label');
+            const highScoreLabel = document.getElementById('high-score-label');
+            const timerLabel = document.getElementById('timer-label');
+            const gameMessageEl = document.getElementById('game-message');
+            const wordInput = document.getElementById('word-input');
+            const playWordBtn = document.getElementById('play-word-btn');
+            const repeatWordBtn = document.getElementById('repeat-word-btn');
+            const skipWordBtn = document.getElementById('skip-word-btn');
+            const checkBtn = document.getElementById('check-btn');
+            const newGameBtn = document.getElementById('new-game-btn');
+            const modalEl = document.getElementById('message-modal');
+            const modalTitleEl = document.getElementById('modal-title');
+            const modalMessageEl = document.getElementById('modal-message');
+            const modalCloseBtn = document.getElementById('modal-close-btn');
+            const newGameModal = document.getElementById('new-game-modal');
+            const yesBtn = document.getElementById('yes-btn');
+            const noBtn = document.getElementById('no-btn');
+            const speakDefinitionToggle = document.getElementById('speak-definition-toggle');
+            const wordHistoryEl = document.getElementById('word-history');
+            const wordHistoryListEl = document.getElementById('word-history-list');
+
+
+            // Game state and logic encapsulated in a single object
+            const game = {
+                words: [],
+                allWordsForLevel: [], // Store the original list to track progress
+                currentWord: '',
+                currentLevel: '',
+                score: 0,
+                // The high score is retrieved from localStorage. If it doesn't exist, it defaults to 0.
+                highScore: localStorage.getItem('spellBeeHighScore') || 0,
+                history: [], // Stores objects { word, correct, definition } for review
+                timerId: null,
+                timeRemaining: 0,
+                gameTimeLimit: 0,
+                voice: null,
+                sfx: {},
+
+                // Initialize the game
+                init() {
+                    // Get a suitable voice for speech synthesis
+                    const voices = window.speechSynthesis.getVoices();
+                    // Prioritize Indian English voices, then fall back to others.
+                    const preferredVoices = [
+                        "Google en-IN", // A common Indian English voice name
+                        "en-IN", // Look for any voice with the Indian English language tag
+                        "Google US English",
+                        "Microsoft David - English (United States)",
+                        "Microsoft Zira - English (United States)",
+                        "Google UK English Male",
+                        "Google UK English Female"
+                    ];
+
+                    this.voice = voices.find(v => preferredVoices.includes(v.name)) || voices.find(v => preferredVoices.includes(v.lang)) || voices.find(v => v.lang.startsWith('en'));
+
+                    if (!this.voice) {
+                        console.warn("No suitable English voice found. The game will still work, but with the default voice.");
+                    }
+
+                    // Setup event listeners
+                    startGameBtn.addEventListener('click', () => {
+                        this.initSoundEffects();
+                        // Reset the high score when the user starts a new game from the splash screen
+                        this.highScore = 0;
+                        localStorage.setItem('spellBeeHighScore', this.highScore);
+                        this.showLevelSelection(true);
+                    });
+
+                    levelButtonsEl.addEventListener('click', this.handleLevelSelection.bind(this));
+                    playWordBtn.addEventListener('click', this.playWord.bind(this));
+                    repeatWordBtn.addEventListener('click', this.repeatWord.bind(this));
+                    skipWordBtn.addEventListener('click', this.skipWord.bind(this));
+                    checkBtn.addEventListener('click', this.checkSpelling.bind(this));
+                    newGameBtn.addEventListener('click', () => {
+                        // Check if a game is in progress before showing the modal
+                        if (this.currentWord !== '') {
+                            this.pauseTimer();
+                            this.showConfirmationModal();
+                        } else {
+                            this.showLevelSelection(true);
+                        }
+                    });
+                    yesBtn.addEventListener('click', () => {
+                        newGameModal.classList.add('hidden');
+                        this.updateHighScore();
+                        this.showLevelSelection(true);
+                    });
+                    noBtn.addEventListener('click', () => {
+                        newGameModal.classList.add('hidden');
+                        this.resumeTimer();
+                    });
+                    wordInput.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            this.checkSpelling();
+                        }
+                    });
+                    modalCloseBtn.addEventListener('click', () => {
+                        window.speechSynthesis.cancel();
+                        if (modalCloseBtn.textContent === 'Play Again') {
+                            modalEl.classList.add('hidden');
+                            this.showLevelSelection(true);
+                        } else if (modalCloseBtn.textContent === 'Next Word') {
+                            modalEl.classList.add('hidden');
+                            this.playWord();
+                        } else if (modalCloseBtn.textContent === 'OK') {
+                            modalEl.classList.add('hidden');
+                            this.resumeTimer();
+                            wordInput.focus();
+                        }
+                    });
+                    // Initial UI update
+                    this.updateScoreLabels();
+                },
+
+                initSoundEffects() {
+                    if (!this.sfx.correct) {
+                        // Create a synth for the "correct" sound
+                        this.sfx.correct = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: "triangle" },
+                            envelope: {
+                                attack: 0.05,
+                                decay: 0.2,
+                                sustain: 0.1,
+                                release: 0.5,
+                            }
+                        }).toDestination();
+
+                        // Create a synth for the "incorrect" sound
+                        this.sfx.incorrect = new Tone.NoiseSynth({
+                            volume: -10,
+                            envelope: {
+                                attack: 0.005,
+                                decay: 0.2,
+                                sustain: 0
+                            }
+                        }).toDestination();
+                    }
+                    // Start Tone.js context on user interaction
+                    Tone.start();
+                },
+
+                // Shuffles an array in place (Fisher-Yates shuffle)
+                shuffleArray(array) {
+                    for (let i = array.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [array[i], array[j]] = [array[j], array[i]];
+                    }
+                    return array;
+                },
+
+                handleLevelSelection(event) {
+                    const levelButton = event.target.closest('.level-button');
+                    if (levelButton) {
+                        const level = levelButton.id.split('-')[0];
+                        this.startGame(level);
+                    }
+                },
+
+                startGame(level) {
+                    // Reset all game state variables for a new game
+                    this.score = 0; // Reset the current score to zero
+                    this.history = [];
+                    this.currentLevel = level;
+                    this.currentWord = '';
+
+                    this.pauseTimer();
+
+                    const levelData = WORD_DATA[level];
+
+                    // Shuffle the entire list of words for the level
+                    const allWords = this.shuffleArray(Object.keys(levelData.words));
+
+                    // Select the first 8 words for the new game
+                    this.words = allWords.slice(0, 8);
+                    this.allWordsForLevel = [...this.words]; // Store the chosen words to track progress
+                    this.gameTimeLimit = levelData.timeLimit;
+
+                    levelSelectionEl.classList.add('hidden');
+                    gameplayAreaEl.classList.remove('hidden');
+
+                    wordInput.value = '';
+                    wordInput.classList.remove('correct', 'incorrect');
+                    this.setControlsEnabled(false, true, false, false, false);
+                    gameMessageEl.textContent = 'Press "Play Word" to begin!';
+
+                    this.updateScoreLabels();
+                    timerLabel.textContent = this.gameTimeLimit;
+                    this.updateProgressBar();
+                },
+
+                playWord() {
+                    if (this.words.length === 0) {
+                        this.showGameOver();
+                        return;
+                    }
+                    window.speechSynthesis.cancel();
+                    this.pauseTimer();
+                    wordInput.classList.remove('correct', 'incorrect');
+
+                    this.currentWord = this.words.shift();
+
+                    if ('speechSynthesis' in window) {
+                        gameMessageEl.textContent = 'Listen carefully...';
+                        this.setControlsEnabled(false, false, false, false, false);
+                        this.speakWord(this.currentWord, () => {
+                            this.setControlsEnabled(true, false, true, true, true);
+                            wordInput.focus();
+                            gameMessageEl.textContent = 'Now spell the word you heard!';
+                            this.timeRemaining = this.gameTimeLimit; // Reset time for new word
+                            this.resumeTimer();
+                        });
+                    } else {
+                        gameMessageEl.textContent = `Text-to-speech not supported. The word is: "${this.currentWord}"`;
+                        this.setControlsEnabled(true, false, true, true, true);
+                        wordInput.focus();
+                        this.timeRemaining = this.gameTimeLimit; // Reset time for new word
+                        this.resumeTimer();
+                    }
+                },
+
+                repeatWord() {
+                    if (this.currentWord && 'speechSynthesis' in window) {
+                        window.speechSynthesis.cancel();
+                        this.pauseTimer();
+                        this.setControlsEnabled(false, false, false, false, false);
+                        gameMessageEl.textContent = 'Repeating word...';
+                        this.speakWord(this.currentWord, () => {
+                            this.resumeTimer();
+                            this.setControlsEnabled(true, false, true, true, true);
+                            wordInput.focus();
+                            gameMessageEl.textContent = 'Now spell the word you heard!';
+                        });
+                    } else {
+                        gameMessageEl.textContent = "Text-to-speech not supported. Cannot repeat word.";
+                    }
+                },
+
+                skipWord() {
+                    if (this.currentWord) {
+                        window.speechSynthesis.cancel();
+                        this.pauseTimer();
+                        this.setControlsEnabled(false, false, false, false, false);
+                        gameMessageEl.textContent = 'Skipping word...';
+
+                        // Add the skipped word to history as incorrect
+                        this.history.push({
+                            word: this.currentWord,
+                            correct: false,
+                            definition: this.getDefinitionForWord(this.currentWord)
+                        });
+
+                        // Deduct a point for skipping
+                        this.score = Math.max(0, this.score - 1);
+                        this.updateScoreLabels();
+                        this.updateProgressBar();
+
+                        this.sfx.incorrect.triggerAttackRelease("16n", Tone.now(), 0.5); // Play a short noise buzz
+
+                        this.playWord();
+                    }
+                },
+
+                // Helper function to speak only the word
+                speakWord(word, callback) {
+                    if (!('speechSynthesis' in window)) {
+                        callback();
+                        return;
+                    }
+
+                    const wordUtterance = new SpeechSynthesisUtterance(word);
+                    wordUtterance.voice = this.voice;
+                    wordUtterance.onend = callback;
+                    window.speechSynthesis.speak(wordUtterance);
+                },
+
+                // Helper function to speak the feedback, show the modal, and then speak the definition
+                speakFeedbackAndShowModal(isCorrect) {
+                    const modalTitle = isCorrect ? 'Correct! ✅' : 'Incorrect ❌';
+                    const modalMessage = isCorrect
+                        ? `Definition: ${this.getDefinitionForWord(this.currentWord)}`
+                        : `The correct word was <strong>"${this.currentWord}"</strong>. <br><br>Definition: ${this.getDefinitionForWord(this.currentWord)}`;
+
+                    if ('speechSynthesis' in window) {
+                        const feedbackText = isCorrect ? "Correct!" : "Incorrect.";
+                        const feedbackUtterance = new SpeechSynthesisUtterance(feedbackText);
+                        feedbackUtterance.voice = this.voice;
+
+                        feedbackUtterance.onend = () => {
+                            if (this.words.length === 0) {
+                                this.showGameOver();
+                            } else {
+                                this.showModal(modalTitle, modalMessage, 'next');
+                            }
+
+                            // Speak the word and definition if the answer is incorrect OR
+                            // if the answer is correct and the user has the toggle enabled.
+                            if (!isCorrect || (isCorrect && speakDefinitionToggle.checked)) {
+                                const wordUtterance = new SpeechSynthesisUtterance(this.currentWord);
+                                wordUtterance.voice = this.voice;
+                                window.speechSynthesis.speak(wordUtterance);
+
+                                wordUtterance.onend = () => {
+                                    const definition = this.getDefinitionForWord(this.currentWord);
+                                    const definitionUtterance = new SpeechSynthesisUtterance(definition);
+                                    definitionUtterance.voice = this.voice;
+                                    window.speechSynthesis.speak(definitionUtterance);
+                                };
+                            }
+                        };
+                        window.speechSynthesis.speak(feedbackUtterance);
+                    } else {
+                        // Fallback: Just show the modal if no speech is supported
+                        if (this.words.length === 0) {
+                            this.showGameOver();
+                        } else {
+                            this.showModal(modalTitle, modalMessage, 'next');
+                        }
+                    }
+                },
+
+                checkSpelling() {
+                    const userGuess = wordInput.value.trim().toLowerCase();
+
+                    // New check for empty input
+                    if (userGuess === '') {
+                        this.pauseTimer(); // Pause timer while modal is open
+                        this.showModal('Oops!', 'Please enter the word you spelled.', 'info');
+                        return; // Exit the function to prevent further processing
+                    }
+                    window.speechSynthesis.cancel();
+                    this.pauseTimer();
+                    this.setControlsEnabled(false, false, false, false, false); // Disable controls while speaking
+
+                    const isCorrect = (userGuess === this.currentWord);
+                    this.history.push({
+                        word: this.currentWord,
+                        correct: isCorrect,
+                        definition: this.getDefinitionForWord(this.currentWord)
+                    });
+
+                    if (isCorrect) {
+                        this.score++;
+                        wordInput.classList.remove('incorrect');
+                        wordInput.classList.add('correct');
+                        this.sfx.correct.triggerAttackRelease(["C5", "E5", "G5"], "8n"); // Play a triumphant chord
+                    } else {
+                        this.score = Math.max(0, this.score - 1);
+                        wordInput.classList.remove('correct');
+                        wordInput.classList.add('incorrect');
+                        this.sfx.incorrect.triggerAttackRelease("16n", Tone.now(), 0.5); // Play a short noise buzz
+                    }
+
+                    this.updateScoreLabels();
+                    this.updateProgressBar();
+                    this.speakFeedbackAndShowModal(isCorrect);
+                    wordInput.value = '';
+                },
+
+                pauseTimer() {
+                    clearTimeout(this.timerId);
+                    this.timerId = null;
+                },
+
+                resumeTimer() {
+                    if (this.timerId) return; // Don't start a new timer if one is already running
+
+                    timerLabel.textContent = this.timeRemaining;
+
+                    this.timerId = setInterval(() => {
+                        this.timeRemaining--;
+                        timerLabel.textContent = this.timeRemaining;
+                        if (this.timeRemaining <= 0) {
+                            window.speechSynthesis.cancel();
+                            this.pauseTimer();
+                            if (!modalEl.classList.contains('hidden')) {
+                                modalEl.classList.add('hidden');
+                            }
+                            this.setControlsEnabled(false, false, false, false, false); // Disable controls while speaking
+                            this.sfx.incorrect.triggerAttackRelease("16n", Tone.now(), 0.5); // Play a short noise buzz
+
+                            this.history.push({
+                                word: this.currentWord,
+                                correct: false,
+                                definition: this.getDefinitionForWord(this.currentWord)
+                            });
+                            this.updateScoreLabels();
+
+                            // Speak "Time's Up" and then handle modal/game over logic
+                            const gameOverUtterance = new SpeechSynthesisUtterance("Time's up!");
+                            gameOverUtterance.voice = this.voice;
+                            gameOverUtterance.onend = () => {
+                                this.showGameOver();
+                            };
+                            window.speechSynthesis.speak(gameOverUtterance);
+                            wordInput.value = '';
+                        }
+                    }, 1000);
+                },
+
+                updateHighScore() {
+                    // Only update high score if current score is greater
+                    if (this.score > this.highScore) {
+                        this.highScore = this.score;
+                        localStorage.setItem('spellBeeHighScore', this.highScore);
+                    }
+                },
+
+                updateProgressBar() {
+                    const totalWords = this.allWordsForLevel.length;
+                    const wordsRemaining = this.words.length;
+                    const wordsCompleted = totalWords - wordsRemaining;
+                    const percentage = (wordsCompleted / totalWords) * 100;
+                    progressBarEl.style.width = `${percentage}%`;
+                },
+
+                showGameOver() {
+                    this.pauseTimer();
+                    this.updateHighScore();
+                    this.updateScoreLabels();
+
+                    const totalWords = this.allWordsForLevel.length;
+                    const correctWords = this.history.filter(item => item.correct).length;
+                    const percentageCorrect = (correctWords / totalWords) * 100;
+
+                    let title = 'Game Over';
+                    let message = '';
+                    let buttonColor = 'bg-gray-600 hover:bg-gray-700';
+
+                    if (percentageCorrect === 100) {
+                        title = 'Perfect Score! 🎉';
+                        message = 'You are a spelling master! Every word spelled correctly. Incredible work!';
+                        buttonColor = 'bg-green-600 hover:bg-green-700';
+                    } else if (percentageCorrect >= 75) {
+                        title = 'Excellent Job! 🥳';
+                        message = `You did a great job, spelling ${correctWords} out of ${totalWords} words correctly! Keep up the great work.`;
+                        buttonColor = 'bg-indigo-600 hover:bg-indigo-700';
+                    } else if (percentageCorrect >= 50) {
+                        title = 'Nice Try! �';
+                        message = `You spelled ${correctWords} out of ${totalWords} words correctly. Practice makes perfect—try a different level to improve your score!`;
+                        buttonColor = 'bg-yellow-600 hover:bg-yellow-700';
+                    } else {
+                        title = 'Keep Practicing! 💪';
+                        message = `You spelled ${correctWords} out of ${totalWords} words correctly. Don't give up! Look over your word history to see where you can improve.`;
+                        buttonColor = 'bg-red-600 hover:bg-red-700';
+                    }
+
+                    modalTitleEl.textContent = title;
+                    modalMessageEl.innerHTML = message;
+
+                    // Generate and display word history
+                    this.displayWordHistory();
+
+                    // Show the 'Play Again' button
+                    modalCloseBtn.textContent = 'Play Again';
+
+                    const colorClass = `mt-6 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200 ${buttonColor}`;
+                    modalCloseBtn.className = colorClass;
+                    modalEl.classList.remove('hidden');
+                },
+
+                displayWordHistory() {
+                    wordHistoryEl.classList.remove('hidden');
+                    wordHistoryListEl.innerHTML = ''; // Clear previous history
+
+                    this.history.forEach(item => {
+                        const li = document.createElement('li');
+                        li.className = 'flex items-center space-x-2 text-base';
+                        const statusIcon = item.correct
+                            ? '<span class="text-green-400 font-bold">✓</span>'
+                            : '<span class="text-red-400 font-bold">✗</span>';
+                        li.innerHTML = `
+                            ${statusIcon}
+                            <span class="font-bold text-gray-100">${item.word}</span>:
+                            <span class="text-gray-300 italic">${item.definition}</span>
+                        `;
+                        wordHistoryListEl.appendChild(li);
+                    });
+                },
+
+                updateScoreLabels() {
+                    scoreLabel.textContent = this.score;
+                    highScoreLabel.textContent = this.highScore;
+                },
+
+                showLevelSelection(fromSplash = false) {
+                    this.pauseTimer();
+                    timerLabel.textContent = '--';
+                    wordInput.classList.remove('correct', 'incorrect');
+
+                    if (fromSplash) {
+                        gameContainerEl.classList.remove('hidden');
+                        levelSelectionEl.classList.remove('hidden');
+                        gameplayAreaEl.classList.add('hidden');
+                        splashScreenEl.classList.add('hidden');
+                    } else {
+                        gameContainerEl.classList.add('hidden');
+                        splashScreenEl.classList.remove('hidden');
+                    }
+                    this.updateScoreLabels();
+                },
+
+                showConfirmationModal() {
+                    newGameModal.classList.remove('hidden');
+                },
+
+                showModal(title, message, state) {
+                    modalTitleEl.textContent = title;
+                    modalMessageEl.innerHTML = message;
+
+                    // Hide word history section for regular modals
+                    wordHistoryEl.classList.add('hidden');
+
+                    if (state === 'info') {
+                        modalCloseBtn.textContent = 'OK';
+                    } else if (state === 'next') {
+                        modalCloseBtn.textContent = 'Next Word';
+                    } else {
+                        modalCloseBtn.textContent = 'Close'; // Default case
+                    }
+
+                    const buttonColorClass = {
+                        'next': 'bg-indigo-600 hover:bg-indigo-700',
+                        'info': 'bg-indigo-600 hover:bg-indigo-700',
+                    };
+                    const color = buttonColorClass[state] || 'bg-indigo-600 hover:bg-indigo-700';
+                    modalCloseBtn.className = `mt-6 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition duration-200 ${color}`;
+
+                    modalEl.classList.remove('hidden');
+                },
+
+                getDefinitionForWord(word) {
+                    const allWords = {
+                        ...WORD_DATA.easy.words,
+                        ...WORD_DATA.medium.words,
+                        ...WORD_DATA.hard.words
+                    };
+                    return allWords[word] || "Definition not available.";
+                },
+
+                setControlsEnabled(wordInputEnabled, playEnabled, repeatEnabled, skipEnabled, checkEnabled) {
+                    wordInput.disabled = !wordInputEnabled;
+                    playWordBtn.disabled = !playEnabled;
+                    repeatWordBtn.disabled = !repeatEnabled;
+                    skipWordBtn.disabled = !skipEnabled;
+                    checkBtn.disabled = !checkEnabled;
+                }
+            };
+
+            game.init();
+        });
+    </script>
+</body>
+
+</html>
